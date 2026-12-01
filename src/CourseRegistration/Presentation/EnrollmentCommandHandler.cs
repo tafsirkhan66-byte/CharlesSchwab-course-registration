@@ -1,6 +1,9 @@
-namespace CourseRegistration;
+using CourseRegistration.Application;
+using CourseRegistration.Domain;
 
-public sealed class EnrollmentCommandHandler(CourseRegistrationService registration)
+namespace CourseRegistration.Presentation;
+
+public sealed class EnrollmentCommandHandler(IRegistrationService registration)
 {
     public string Handle(string commandLine)
     {

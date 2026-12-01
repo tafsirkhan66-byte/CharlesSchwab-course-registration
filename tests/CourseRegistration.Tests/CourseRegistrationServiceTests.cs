@@ -1,4 +1,7 @@
-using CourseRegistration;
+using CourseRegistration.Application;
+using CourseRegistration.Domain;
+using CourseRegistration.Infrastructure;
+using CourseRegistration.Presentation;
 
 namespace CourseRegistration.Tests;
 
@@ -86,7 +89,7 @@ public class CourseRegistrationServiceTests
     [Fact]
     public void RejectsLearnerWhoHasNotCompletedPrerequisite()
     {
-        var service = new CourseRegistrationService(capacity: 1);
+        var service = CreateService(capacity: 1);
         service.SetPrerequisiteStatus("learner-1", completed: false);
 
         Assert.Equal(EnrollmentResult.PrerequisiteNotMet, service.Enroll("learner-1").Result);
@@ -110,7 +113,7 @@ public class CourseRegistrationServiceTests
     [Fact]
     public void RejectsUnknownLearnersWithClearResult()
     {
-        var service = new CourseRegistrationService(capacity: 1);
+        var service = CreateService(capacity: 1);
 
         Assert.Equal(EnrollmentResult.UnknownLearner, service.Enroll("unknown").Result);
         Assert.Equal(DropResult.UnknownLearner, service.Drop("unknown").Result);
@@ -175,12 +178,53 @@ public class CourseRegistrationServiceTests
     [Fact]
     public void RejectsNonPositiveCapacity()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new CourseRegistrationService(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MemoryRegistrationRepository(0));
+    }
+
+    [Fact]
+    public void ServicesSharingRepositoryDoNotOverbookDuringConcurrentEnrollment()
+    {
+        var repository = new MemoryRegistrationRepository(capacity: 3);
+        var firstService = new CourseRegistrationService(repository);
+        var secondService = new CourseRegistrationService(repository);
+        var learners = Enumerable.Range(1, 32).Select(index => $"learner-{index}").ToArray();
+        foreach (var learner in learners)
+        {
+            firstService.SetPrerequisiteStatus(learner, completed: true);
+        }
+
+        Parallel.For(0, learners.Length, index =>
+        {
+            var service = index % 2 == 0 ? firstService : secondService;
+            service.Enroll(learners[index]);
+        });
+
+        var snapshot = firstService.GetSnapshot();
+        Assert.Equal(3, snapshot.EnrolledLearners.Count);
+        Assert.Equal(29, snapshot.WaitlistedLearners.Count);
+        Assert.Equal(0, snapshot.AvailableSeats);
+        Assert.Equal(32, snapshot.EnrolledLearners.Concat(snapshot.WaitlistedLearners).Distinct().Count());
+        Assert.Equal(snapshot.WaitlistedLearners, secondService.GetSnapshot().WaitlistedLearners);
+    }
+
+    [Fact]
+    public void SnapshotChangesCannotMutateRepositoryState()
+    {
+        var service = CreateService(capacity: 1, "learner-1", "learner-2");
+        service.Enroll("learner-1");
+        service.Enroll("learner-2");
+        var snapshot = service.GetSnapshot();
+
+        Assert.IsAssignableFrom<IList<string>>(snapshot.EnrolledLearners)[0] = "changed";
+        Assert.IsAssignableFrom<IList<string>>(snapshot.WaitlistedLearners)[0] = "changed";
+
+        Assert.Equal(new[] { "learner-1" }, service.GetSnapshot().EnrolledLearners);
+        Assert.Equal(new[] { "learner-2" }, service.GetSnapshot().WaitlistedLearners);
     }
 
     private static CourseRegistrationService CreateService(int capacity, params string[] eligibleLearners)
     {
-        var service = new CourseRegistrationService(capacity);
+        var service = new CourseRegistrationService(new MemoryRegistrationRepository(capacity));
         foreach (var learnerId in eligibleLearners)
         {
             service.SetPrerequisiteStatus(learnerId, completed: true);

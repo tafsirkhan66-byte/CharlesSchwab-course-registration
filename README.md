@@ -24,4 +24,10 @@ Text commands still work: `enroll ST-101`, `status ST-101`, `drop ST-101`, and `
 dotnet test CourseRegistration.slnx
 ```
 
+## Structure
+
+The console project separates `Presentation` (menu and commands), `Application` (service and repository contracts), `Domain` (results and snapshots), and `Infrastructure` (in-memory repository). `Program.cs` wires singleton dependencies through .NET's dependency-injection container. Business rules, storage, and interaction are separate; no database is required.
+
+This design supports extension and testing through interfaces. It remains a single-process prototype, not a distributed or persistent system; see the design notes for scaling limitations.
+
 See [docs/design.md](docs/design.md) for behavior and assumptions, and [docs/ai-use.md](docs/ai-use.md) for the AI-use and verification record.
