@@ -1,0 +1,17 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run course registration",
+			"type": "shell",
+			"command": "dotnet",
+			"args": [
+				"run",
+				"--project",
+				"src/CourseRegistration"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		}
+	]
+}
